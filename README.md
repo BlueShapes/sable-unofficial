@@ -1,3 +1,5 @@
+# This is unofficial fork of SableClient/sable-next
+
 # <img src="src/lib/assets/res/svg/logo.svg" alt="Sable" width="32" height="32"> Sable
 
 An almost stable Matrix client, written from scratch in Rust and Svelte.  
