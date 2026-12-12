@@ -491,3 +491,119 @@ jobs:
         run: |
           jq -n --arg version "$VERSION" '{version: $version}' > github-bundles.json
           node scripts/ci/forgejo-release.mjs upload github-bundles.json
+  tauri-desktop:
+    name: ${{ matrix.name }} (Tauri)
+    needs: [setup-release, build-web]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86_64
+            runner: windows-latest
+            platform: windows-x86_64
+          # ubuntu-24.04 raises the glibc floor above Zorin 17 / Mint 21.
+          # Release Linux builds use packaging/docker/tauri-linux/Dockerfile
+          # (ubuntu:22.04); this job is for verification bundles.
+          - name: Linux x86_64
+            runner: ubuntu-24.04
+            platform: linux-x86_64
+          - name: macOS arm64
+            runner: macos-latest
+            platform: darwin-aarch64
+          - name: macOS x86_64
+            runner: macos-26-intel
+            platform: darwin-x86_64
+    env:
+      VERSION: ${{ needs.setup-release.outputs.version }}
+      TAG: ${{ needs.setup-release.outputs.tag }}
+      SHA: ${{ needs.setup-release.outputs.sha }}
+      VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+      VITE_SENTRY_ENVIRONMENT: ${{ needs.setup-release.outputs.nightly == 'true' && 'preview' || 'production' }}
+      VITE_APP_VERSION: ${{ needs.setup-release.outputs.version }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_API_ISSUER: ${{ secrets.APP_STORE_API_ISSUER_ID }}
+      APPLE_API_KEY_ID: ${{ secrets.APP_STORE_API_KEY_ID }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.setup-release.outputs.ref }}
+          persist-credentials: false
+      - name: Download web assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-assets
+      - name: Write the App Store Connect API key
+        if: ${{ runner.os == 'macOS' }}
+        uses: ./.forgejo/actions/app-store-connect-key
+        with:
+          key-id: ${{ secrets.APP_STORE_API_KEY_ID }}
+          key: ${{ secrets.APP_STORE_API_KEY_BASE64 }}
+      - name: Import the signing identity
+        if: ${{ runner.os == 'macOS' && env.APPLE_CERTIFICATE != '' }}
+        uses: ./.forgejo/actions/apple-signing-keychain
+        with:
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      - name: Install Linux build dependencies
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential libclang-dev pkg-config rpm patchelf file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libpipewire-0.3-dev
+      - name: Set up app
+        uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          rust-cache-key: tauri-desktop-${{ runner.os }}-${{ runner.arch }}
+          install-mise-tools: 'false'
+      - name: Stamp release version and updater key
+        shell: bash
+        run: |
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=process.env.VERSION;if(process.env.TAURI_UPDATER_PUBKEY){c.plugins.updater.pubkey=process.env.TAURI_UPDATER_PUBKEY;}fs.writeFileSync(p,JSON.stringify(c,null,2))"
+      - name: Build Tauri bundles
+        run: pnpm tauri build
+      - name: Remove the signing keychain
+        if: ${{ always() && runner.os == 'macOS' && env.APPLE_CERTIFICATE != '' }}
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - name: Collect bundles
+        shell: bash
+        run: |
+          mkdir -p tauri-release
+          find src-tauri/target/release/bundle -type f \( -name '*.sig' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} tauri-release/ \;
+          ls tauri-release
+      - name: Publish Tauri bundles and update metadata
+        shell: bash
+        run: node scripts/ci/publish-tauri-updater.mjs tauri-release
+      - name: Publish deb and rpm to the package registries
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          PACKAGES_USER: ${{ secrets.PACKAGES_USER }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+          NIGHTLY: ${{ needs.setup-release.outputs.nightly }}
+        run: |
+          channel=stable
+          [ "$NIGHTLY" != 'true' ] || channel=nightly
+          api="$FORGEJO_URL/api/packages/${FORGEJO_REPOSITORY%%/*}"
+          upload() {
+            code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' --user "$PACKAGES_USER:$PACKAGES_TOKEN" \
+              --upload-file "$1" "$2")
+            case "$code" in 201|409) ;; *) echo "Upload of $1 failed with HTTP $code" >&2; exit 1 ;; esac
+          }
+          for deb in tauri-release/*.deb; do
+            [ -e "$deb" ] || continue
+            upload "$deb" "$api/debian/pool/$channel/main/upload"
+          done
+          for rpm in tauri-release/*.rpm; do
+            [ -e "$rpm" ] || continue
+            upload "$rpm" "$api/rpm/$channel/upload?sign=true"
+          done
