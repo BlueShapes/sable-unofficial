@@ -26,6 +26,7 @@ tauri-codegen = "2.8.0"
 
 [dependencies]
 base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["png"] }
 percent-encoding = "2.3"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -38,6 +39,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tauri = { version = "2.13.0", default-features = false, features = [
   "compression",
   "dynamic-acl",
+  "tray-icon",
   "wry",
 ] }
 tauri-plugin-opener = "2"
@@ -45,6 +47,10 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-fs = "2.8.0"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-os = "2.3.2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 # WKWebView rejects `navigator.clipboard.writeText` outside a touch or click
 # handler, which a long press never is.
 tauri-plugin-clipboard-manager = "2.4.1"
@@ -75,6 +81,11 @@ tauri-plugin-sentry = "0.9.0"
 tauri-plugin-notifications = { version = "0.5.0", git = "https://github.com/SableClient/tauri-plugin-notifications.git", rev = "b97e58f58dc04dc75c9e62e95ccb04f5202d47c5", default-features = false, features = [
   "notify-rust",
 ] }
+
+# Screen audio capture is Rust already; Electron wrapped it in napi and a
+# utility process. Tauri calls it directly through these commands.
+[target."cfg(any(target_os = \"windows\", target_os = \"linux\", target_os = \"macos\"))".dependencies]
+sable-loopback = { path = "../crates/sable-loopback", version = "0.1.0", features = ["audiofox"] }
 
 # The system bar icon contrast is only reachable through the Activity's window.
 [target."cfg(target_os = \"android\")".dependencies]

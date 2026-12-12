@@ -40,6 +40,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "publisher": "SableClient",
     "copyright": "Copyright © SableClient contributors",
     "shortDescription": "A Matrix client",
@@ -53,6 +54,19 @@
       "icons/128x128.png",
       "icons/128x128@2x.png"
     ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libappindicator3-1",
+          "libpipewire-0.3-0"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
     "android": {
       "versionCode": 20010040,
       "debugApplicationIdSuffix": ".debug"
@@ -67,6 +81,12 @@
     }
   },
   "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://git.sable.moe/SableClient/sable-next/releases/download/latest/latest.json"
+      ]
+    },
     "notifications": {
       "actionTypes": [
         {

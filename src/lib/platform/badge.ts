@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { type as osType } from '@tauri-apps/plugin-os';
 
 import { electronBridge } from './electron';
@@ -37,6 +37,13 @@ export async function setUnreadBadge(count: number): Promise<void> {
       unread,
       electron.platform === 'win32' ? await overlayIcon(unread) : null
     );
+    return;
+  }
+
+  if (isTauri() && !isNativeMobile()) {
+    await invoke('set_badge_count', { count: value ?? 0 }).catch((error: unknown) => {
+      console.warn('[sable badge] the app badge was not set', error);
+    });
     return;
   }
 

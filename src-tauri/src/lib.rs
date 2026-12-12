@@ -23,6 +23,8 @@ mod share_inbox;
 #[cfg(target_os = "ios")]
 mod system_time_format;
 #[cfg(desktop)]
+mod desktop;
+#[cfg(desktop)]
 mod theme_files;
 
 use std::{
@@ -36,7 +38,7 @@ use sable_core::{
     protocol::{CoreEvent, RpcCode, RpcError},
 };
 use tauri::{
-    AppHandle, Manager, State,
+    AppHandle, Emitter, Manager, State,
     ipc::{Channel, InvokeBody, Request, Response},
 };
 use tauri_plugin_opener::OpenerExt;
@@ -486,6 +488,9 @@ fn setup(app: &mut tauri::App<tauri::Wry>) -> Result<(), Box<dyn std::error::Err
     #[cfg(all(target_os = "android", feature = "geolocation"))]
     app.handle().plugin(tauri_plugin_geolocation::init())?;
 
+    #[cfg(desktop)]
+    desktop::init(app)?;
+
     let data_dir = app.path().app_data_dir()?;
     // Android resolves that to the app data root, which the app
     // itself may not write to; only `files` under it.
@@ -821,6 +826,13 @@ fn app_builder(sentry_client: Option<&::sentry::Client>) -> tauri::Builder<tauri
     let builder = with_platform_plugins(builder);
 
     builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -832,6 +844,30 @@ fn app_builder(sentry_client: Option<&::sentry::Client>) -> tauri::Builder<tauri
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notifications::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .on_menu_event(|app, event| {
+            #[cfg(desktop)]
+            desktop::on_tray_menu(app, event.id().as_ref());
+            #[cfg(not(desktop))]
+            let _ = (app, event);
+        })
+        .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if desktop::should_hide_to_tray(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = window
+                        .app_handle()
+                        .emit("sable-window-hidden-to-tray", ());
+                }
+            }
+        })
         .register_asynchronous_uri_scheme_protocol(map_tiles::TILE_URI_SCHEME, map_tiles::respond)
         .on_page_load(|webview, payload| {
             if payload.event() != tauri::webview::PageLoadEvent::Started {
@@ -899,6 +935,22 @@ pub fn run() {
             theme_files::pick_theme_files,
             #[cfg(desktop)]
             theme_files::read_theme_file,
+            #[cfg(desktop)]
+            desktop::apply_window_settings,
+            #[cfg(desktop)]
+            desktop::set_tray_unread,
+            #[cfg(desktop)]
+            desktop::set_badge_count,
+            #[cfg(desktop)]
+            desktop::start_auth_loopback,
+            #[cfg(desktop)]
+            desktop::close_auth_loopback,
+            #[cfg(desktop)]
+            desktop::screen_audio_apps,
+            #[cfg(desktop)]
+            desktop::screen_audio_start,
+            #[cfg(desktop)]
+            desktop::screen_audio_stop,
             #[cfg(target_os = "ios")]
             system_time_format::system_time_format,
             #[cfg(target_os = "ios")]

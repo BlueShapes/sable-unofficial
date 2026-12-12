@@ -1,9 +1,11 @@
+import { isTauri } from '@tauri-apps/api/core';
 import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 import FilmStripIcon from 'phosphor-svelte/lib/FilmStripIcon';
 import GraphicsCardIcon from 'phosphor-svelte/lib/GraphicsCardIcon';
 import HandPointingIcon from 'phosphor-svelte/lib/HandPointingIcon';
 import MouseIcon from 'phosphor-svelte/lib/MouseIcon';
 import { electronBridge, isElectron } from '#lib/platform/electron.js';
+import { isNativeMobile } from '#lib/platform/os.js';
 import {
   supportsCustomTitleBar,
   supportsSmoothScrollingToggle,
@@ -11,7 +13,7 @@ import {
 } from '#lib/platform/window-decorations.js';
 import type { SettingsCategory } from '../registry';
 
-export const desktopCategories: SettingsCategory[] = isElectron()
+export const desktopCategories: SettingsCategory[] = isElectron() || (isTauri() && !isNativeMobile())
   ? [
       {
         id: 'desktop',
@@ -69,7 +71,7 @@ export const desktopCategories: SettingsCategory[] = isElectron()
             description: 'settings.minimizeToTrayHint',
             type: 'boolean',
             gatedBy: 'showSystemTrayIcon',
-            supported: supportsTray,
+            supported: () => isElectron() && supportsTray(),
           },
           {
             key: 'launchAtLogin',
@@ -77,7 +79,8 @@ export const desktopCategories: SettingsCategory[] = isElectron()
             icon: DesktopIcon,
             name: 'settings.launchAtLogin',
             type: 'boolean',
-            supported: () => electronBridge()?.autostartAvailable === true,
+            supported: () =>
+              electronBridge()?.autostartAvailable === true || (isTauri() && !isNativeMobile()),
           },
           {
             key: 'startMinimized',

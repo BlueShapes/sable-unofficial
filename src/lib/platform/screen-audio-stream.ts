@@ -1,4 +1,7 @@
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
+
 import { electronBridge } from './electron';
+import { isNativeMobile } from './os';
 import workletUrl from './screen-audio-worklet.js?url&no-inline';
 
 export type ScreenAudioChoice =
@@ -14,7 +17,8 @@ export async function startScreenAudioStream(
   selection: Exclude<ScreenAudioChoice, { kind: 'none' }>
 ): Promise<MediaStreamTrack> {
   const electron = electronBridge();
-  if (!electron) throw new Error('screen audio stream unsupported');
+  const tauriDesktop = isTauri() && !isNativeMobile();
+  if (!electron && !tauriDesktop) throw new Error('screen audio stream unsupported');
   await stopScreenAudioStream();
   const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
   let unsubscribe: (() => void) | undefined;
@@ -23,7 +27,8 @@ export async function startScreenAudioStream(
     await context.close().catch((error: unknown) => {
       console.debug('[sable call] screen audio context not closed', error);
     });
-    await electron.stopScreenAudio();
+    if (electron) await electron.stopScreenAudio();
+    else await invoke('screen_audio_stop').catch(() => {});
   };
   active = { stop };
 
@@ -50,9 +55,23 @@ export async function startScreenAudioStream(
         console.warn('[sable call] dropped a screen audio chunk', error);
       }
     };
-    unsubscribe = electron.onScreenAudioFrames(receive);
     await context.resume();
-    await electron.startScreenAudioStream(selection);
+    if (electron) {
+      unsubscribe = electron.onScreenAudioFrames(receive);
+      await electron.startScreenAudioStream(selection);
+    } else {
+      const include =
+        selection.kind === 'apps'
+          ? selection.include
+          : (await invoke<string[]>('screen_audio_apps')).filter(
+              (app) => !selection.exclude.includes(app)
+            );
+      const channel = new Channel<number[]>();
+      channel.onmessage = (bytes) => {
+        receive(new Uint8Array(bytes).buffer as ArrayBuffer);
+      };
+      await invoke('screen_audio_start', { include, channel });
+    }
     const track = destination.stream.getAudioTracks().at(0);
     if (!track) throw new Error('screen audio stream gave no track');
     return track;

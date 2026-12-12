@@ -13,9 +13,16 @@ export async function subscribeDeepLinks(onUrls: (urls: string[]) => void): Prom
   if (!isTauri()) return () => {};
 
   try {
-    return await listen<string[]>('deep-link://new-url', (event) => {
+    const stopDeepLink = await listen<string[]>('deep-link://new-url', (event) => {
       onUrls(event.payload);
     });
+    const stopLoopback = await listen<string>('auth-loopback-callback', (event) => {
+      onUrls([event.payload]);
+    });
+    return () => {
+      stopDeepLink();
+      stopLoopback();
+    };
   } catch {
     return () => {};
   }

@@ -12,6 +12,7 @@
     "clipboard-manager:allow-write-text",
     "notifications:default",
     "notifications:push",
-    "sentry:default"
+    "sentry:default",
+    "updater:default"
   ]
 }

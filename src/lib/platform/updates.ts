@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import parseVersion from 'semver/functions/parse.js';
 
 import { SABLE_UPDATE_MANIFEST_URL } from '#lib/deployment/links.js';
@@ -28,12 +29,18 @@ export function supportsAutoUpdate(): boolean {
 
 export function supportsDesktopUpdateChecks(): boolean {
   const platform = electronBridge()?.platform;
-  return supportsAutoUpdate() || platform === 'linux' || platform === 'freebsd';
+  return (
+    supportsAutoUpdate() ||
+    platform === 'linux' ||
+    platform === 'freebsd' ||
+    (isTauri() && !isNativeMobile())
+  );
 }
 
 export function updatePlatform(): 'desktop' | 'mobile' | 'web' {
   if (electronBridge()) return 'desktop';
-  return isNativeMobile() ? 'mobile' : 'web';
+  if (isTauri()) return isNativeMobile() ? 'mobile' : 'desktop';
+  return 'web';
 }
 
 function isNewerVersion(candidate: string, current: string): boolean {
@@ -62,21 +69,57 @@ export async function checkForPackagedUpdate(): Promise<string | null> {
   return current && latest && isNewerVersion(latest, current) ? latest : null;
 }
 
+async function checkTauriUpdate(): Promise<AvailableUpdate | null> {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const found = await check();
+  if (!found) return null;
+  const update = found;
+  return {
+    version: update.version,
+    notes: update.body,
+    install: async (onProgress) => {
+      let downloaded = 0;
+      let contentLength = 0;
+      await update.downloadAndInstall((event) => {
+        if (event.event === 'Started') contentLength = event.data.contentLength ?? 0;
+        if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength;
+          if (contentLength > 0)
+            onProgress(Math.min(100, Math.round((downloaded / contentLength) * 100)));
+        }
+        if (event.event === 'Finished') onProgress(100);
+      });
+    },
+  };
+}
+
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
   if (!supportsAutoUpdate()) return null;
 
   const electron = electronBridge();
-  if (!electron) return null;
-  const found = await electron.checkForUpdate();
-  if (!found) return null;
-  const available: AvailableUpdate = {
-    ...found,
-    install: (onProgress) => electron.downloadUpdate(onProgress),
-  };
-  for (const listener of listeners) listener(available);
-  return available;
+  if (electron) {
+    const found = await electron.checkForUpdate();
+    if (!found) return null;
+    const available: AvailableUpdate = {
+      ...found,
+      install: (onProgress) => electron.downloadUpdate(onProgress),
+    };
+    for (const listener of listeners) listener(available);
+    return available;
+  }
+  if (isTauri() && !isNativeMobile()) {
+    const available = await checkTauriUpdate();
+    if (available) for (const listener of listeners) listener(available);
+    return available;
+  }
+  return null;
 }
 
 export async function relaunchApp(): Promise<void> {
+  if (isTauri() && !isNativeMobile()) {
+    const { relaunch } = await import('@tauri-apps/plugin-process');
+    await relaunch();
+    return;
+  }
   await electronBridge()?.installUpdate();
 }

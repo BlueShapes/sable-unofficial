@@ -3,27 +3,41 @@ import { platform } from '@tauri-apps/plugin-os';
 
 import { electronBridge } from './electron';
 
+function isTauriDesktop(): boolean {
+  return isTauri() && platform() !== 'ios' && platform() !== 'android';
+}
+
 export function isDesktopAuthClient(): boolean {
-  return !!electronBridge();
+  return !!electronBridge() || isTauriDesktop();
 }
 
 export async function openSystemAuthUrl(url: string): Promise<void> {
-  const electron = electronBridge();
-  if (!electron) throw new Error('System browser fallback requires a desktop app');
   if (!['https:', 'http:'].includes(new URL(url).protocol)) {
     throw new Error('Authentication requires an HTTP or HTTPS URL');
   }
-  await electron.openAuthInSystemBrowser(url);
+  const electron = electronBridge();
+  if (electron) {
+    await electron.openAuthInSystemBrowser(url);
+    return;
+  }
+  if (isTauriDesktop()) {
+    await invoke('open_external_url', { url });
+    return;
+  }
+  throw new Error('System browser fallback requires a desktop app');
 }
 
 export async function startAuthLoopback(): Promise<string> {
   const electron = electronBridge();
-  if (!electron) throw new Error('Loopback redirects require a desktop app');
-  return electron.startAuthLoopback();
+  if (electron) return electron.startAuthLoopback();
+  if (isTauriDesktop()) return invoke<string>('start_auth_loopback');
+  throw new Error('Loopback redirects require a desktop app');
 }
 
 export async function closeAuthLoopback(): Promise<void> {
-  await electronBridge()?.closeAuthLoopback();
+  const electron = electronBridge();
+  if (electron) await electron.closeAuthLoopback();
+  else if (isTauriDesktop()) await invoke('close_auth_loopback');
 }
 
 export interface ExternalAuthWindow {
@@ -36,7 +50,7 @@ export function openExternalAuthWindow(
   name: string,
   { sheet = false }: { sheet?: boolean } = {}
 ): ExternalAuthWindow | null {
-  if (electronBridge()) {
+  if (electronBridge() || isTauriDesktop()) {
     return {
       navigate: (url) => openSystemAuthUrl(url).then(() => false),
       close: () => {},

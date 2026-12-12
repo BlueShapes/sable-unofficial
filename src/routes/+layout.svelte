@@ -34,7 +34,11 @@
   import { hostsServiceWorker, registerServiceWorker } from '#lib/platform/service-worker.js';
   import { notificationPermalink } from '#lib/features/notifications/notification-link.js';
   import { guardTouchClicks } from '#lib/ui/trailing-click.js';
-  import { applyDesktopWindowSettings, titleBarKind } from '#lib/platform/window-decorations.js';
+  import {
+    applyDesktopAutostart,
+    applyDesktopWindowSettings,
+    titleBarKind,
+  } from '#lib/platform/window-decorations.js';
   import { electronBridge } from '#lib/platform/electron.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import {
@@ -213,6 +217,12 @@
       inputMode: preferences.inputMode,
       launchAtLogin: preferences.launchAtLogin,
       startMinimized: preferences.startMinimized,
+    });
+  });
+
+  $effect(() => {
+    void applyDesktopAutostart(preferences.launchAtLogin).catch((error: unknown) => {
+      console.debug('[sable window] the autostart setting was not applied', error);
     });
   });
 

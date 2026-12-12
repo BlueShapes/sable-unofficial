@@ -1,4 +1,8 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { type as osType } from '@tauri-apps/plugin-os';
+
 import { electronBridge } from './electron';
+import { isNativeMobile } from './os';
 import type { ScreenAudioListing } from './screen-audio-types';
 import { readJson, writeJson } from './local-json';
 import {
@@ -35,7 +39,7 @@ function parseChoice(value: unknown): ScreenAudioChoice {
 
 export function lastScreenAudioChoice(): ScreenAudioChoice {
   const choice = readJson(CHOICE_KEY, parseChoice, { kind: 'none' });
-  if (electronBridge()?.screenAudioAvailable && choice.kind === 'apps')
+  if (screenAudioSupported() && choice.kind === 'apps')
     return { kind: 'apps', include: choice.include.filter((id) => id.startsWith('audiofox:')) };
   return choice;
 }
@@ -45,7 +49,20 @@ export function rememberScreenAudioChoice(choice: ScreenAudioChoice): void {
 }
 
 export async function listScreenAudioApps(): Promise<ScreenAudioListing> {
-  return electronBridge()?.screenAudioApps() ?? { status: 'unavailable', apps: [] };
+  const electron = electronBridge();
+  if (electron) return electron.screenAudioApps();
+  if (isTauri() && !isNativeMobile()) {
+    try {
+      return {
+        status: 'available',
+        apps: await invoke<string[]>('screen_audio_apps'),
+      };
+    } catch (error) {
+      console.error('[sable screen audio] Tauri capture did not load', error);
+      return { status: 'unavailable', apps: [] };
+    }
+  }
+  return { status: 'unavailable', apps: [] };
 }
 
 export function screenAudioAppLabel(id: string): string {
@@ -66,11 +83,13 @@ export async function unmuteScreenAudio(): Promise<void> {
 }
 
 export function screenAudioSupported(): boolean {
-  return electronBridge()?.screenAudioAvailable ?? false;
+  return (
+    electronBridge()?.screenAudioAvailable === true || (isTauri() && !isNativeMobile())
+  );
 }
 
 export function screenAudioPicksMany(): boolean {
-  return electronBridge()?.screenAudioAvailable ?? false;
+  return screenAudioSupported();
 }
 
 export function screenAudioSystemSupported(): boolean {
@@ -83,7 +102,10 @@ export function screenAudioFromDisplay(choice: ScreenAudioChoice | undefined): b
 }
 
 export function screenAudioCanExclude(): boolean {
-  return electronBridge()?.platform === 'linux';
+  return (
+    electronBridge()?.platform === 'linux' ||
+    (isTauri() && !isNativeMobile() && osType() === 'linux')
+  );
 }
 
 async function findInput(label: string): Promise<MediaDeviceInfo | null> {
