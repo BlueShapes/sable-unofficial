@@ -51,6 +51,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-shell = "2"
 # WKWebView rejects `navigator.clipboard.writeText` outside a touch or click
 # handler, which a long press never is.
 tauri-plugin-clipboard-manager = "2.4.1"
@@ -108,6 +109,13 @@ tauri-plugin-livekit-mobile = { version = "0.2.0", git = "https://github.com/Sab
 # bars to nobody, and `env()` there only covers a display cutout.
 tauri-plugin-edge-to-edge = { version = "0.3.3", git = "https://github.com/SableClient/tauri-plugin-edge-to-edge.git", rev = "45a98971fc4957db32cb5f5985a8d8687eb3dc15" }
 # `navigator.share` reaches no webview we ship, so the system share sheet only
+# macOS re-encodes HEVC with VideoToolbox through these bindings.
+[target."cfg(target_os = \"macos\")".dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVAsset", "AVAssetExportSession", "AVMediaFormat", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSError", "NSString", "NSURL"] }
+
 # comes from the native side.
 tauri-plugin-sharekit = "=0.4.0-rc.8"
 # The webviews mute `<audio>` in the background, the system player keeps going.

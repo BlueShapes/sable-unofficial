@@ -23,6 +23,7 @@ mod share_inbox;
 #[cfg(target_os = "ios")]
 mod system_time_format;
 #[cfg(desktop)]
+#[expect(unsafe_code, reason = "FFI call")]
 mod desktop;
 #[cfg(desktop)]
 mod theme_files;
@@ -846,6 +847,7 @@ fn app_builder(sentry_client: Option<&::sentry::Client>) -> tauri::Builder<tauri
         .plugin(tauri_plugin_notifications::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -951,6 +953,8 @@ pub fn run() {
             desktop::screen_audio_start,
             #[cfg(desktop)]
             desktop::screen_audio_stop,
+            #[cfg(desktop)]
+            desktop::h264_from_hevc,
             #[cfg(target_os = "ios")]
             system_time_format::system_time_format,
             #[cfg(target_os = "ios")]

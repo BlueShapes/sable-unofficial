@@ -570,6 +570,9 @@ jobs:
         shell: bash
         run: |
           node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=process.env.VERSION;if(process.env.TAURI_UPDATER_PUBKEY){c.plugins.updater.pubkey=process.env.TAURI_UPDATER_PUBKEY;}fs.writeFileSync(p,JSON.stringify(c,null,2))"
+      - name: Fetch FFmpeg sidecar
+        shell: bash
+        run: node scripts/ci/fetch-ffmpeg.mjs
       - name: Build Tauri bundles
         run: pnpm tauri build
       - name: Remove the signing keychain

@@ -41,6 +41,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
+    "externalBin": ["binaries/ffmpeg"],
     "publisher": "SableClient",
     "copyright": "Copyright © SableClient contributors",
     "shortDescription": "A Matrix client",
@@ -60,7 +61,8 @@
           "libwebkit2gtk-4.1-0",
           "libgtk-3-0",
           "libappindicator3-1",
-          "libpipewire-0.3-0"
+          "libpipewire-0.3-0",
+          "gstreamer1.0-libav"
         ]
       },
       "appimage": {

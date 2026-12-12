@@ -13,6 +13,16 @@
     "notifications:default",
     "notifications:push",
     "sentry:default",
-    "updater:default"
+    "updater:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "args": true,
+          "name": "binaries/ffmpeg",
+          "sidecar": true
+        }
+      ]
+    }
   ]
 }

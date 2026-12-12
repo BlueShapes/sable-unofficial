@@ -1,0 +1,20 @@
+{
+  "description": "Pinned FFmpeg static builds for the HEVC sidecar (BtbN FFmpeg-Builds). GPL encoder (libx264) for H.264 re-encoding. macOS uses the VideoToolbox export instead and gets a stub binary.",
+  "release": "autobuild-2026-12-11-12-45",
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-11-12-45/ffmpeg-n8.1.4-18-g22b33bc196-linux64-gpl-8.1.tar.xz",
+      "sha256": "9077fa82c2d54c6322c0d094ae4a174efd423e87acebe8653fe5e8de989f0911",
+      "archiveFile": "ffmpeg-n8.1.4-18-g22b33bc196-linux64-gpl-8.1.tar.xz",
+      "binaryInArchive": "bin/ffmpeg",
+      "targetTriple": "x86_64-unknown-linux-gnu"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-11-12-45/ffmpeg-n8.1.4-18-g22b33bc196-win64-gpl-8.1.zip",
+      "sha256": "a225e9a7a1e51cf153ee24190fc128853c6c989874fb04d30cff130072291e3d",
+      "archiveFile": "ffmpeg-n8.1.4-18-g22b33bc196-win64-gpl-8.1.zip",
+      "binaryInArchive": "bin/ffmpeg.exe",
+      "targetTriple": "x86_64-pc-windows-msvc"
+    }
+  }
+}
